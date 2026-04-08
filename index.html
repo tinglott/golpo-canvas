@@ -1,0 +1,1019 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Golpo Canvas — AI Explainer Video Maker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; overflow: hidden; height: 100vh; }
+    
+    .app-container { display: flex; height: 100vh; }
+    
+    /* Left Panel */
+    .left-panel {
+      width: 340px; min-width: 340px;
+      display: flex; flex-direction: column;
+      border-right: 1px solid oklch(var(--b3));
+      overflow-y: auto;
+    }
+    .left-panel section { padding: 14px 16px; border-bottom: 1px solid oklch(var(--b3)); }
+    .left-panel h3 { 
+      font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; 
+      opacity: 0.5; margin-bottom: 6px; 
+    }
+    
+    /* Canvas Area */
+    .canvas-area { flex: 1; display: flex; flex-direction: column; position: relative; }
+    .canvas-wrapper {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      padding: 16px; position: relative; overflow: hidden;
+    }
+    #preview-canvas {
+      border-radius: 12px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+      max-width: 100%; max-height: 100%;
+    }
+    
+    /* Toolbar */
+    .toolbar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 16px;
+      border-top: 1px solid oklch(var(--b3));
+      flex-wrap: wrap;
+    }
+    
+    /* Progress bar */
+    .progress-container {
+      width: 100%; height: 4px; border-radius: 2px;
+      background: oklch(var(--b3));
+      margin-bottom: 4px;
+    }
+    .progress-bar {
+      height: 100%; border-radius: 2px;
+      background: oklch(var(--p));
+      width: 0%; transition: width 0.3s ease;
+    }
+    
+    /* Scene List */
+    .scene-item {
+      padding: 8px 12px; border-radius: 8px; cursor: pointer;
+      border: 1px solid transparent; margin-bottom: 4px;
+      transition: all 0.15s; display: flex; align-items: center; gap: 8px;
+    }
+    .scene-item:hover { border-color: oklch(var(--b3)); }
+    .scene-item.active { border-color: oklch(var(--p)); background: oklch(var(--p) / 0.1); }
+    .scene-item.playing { border-color: oklch(var(--su)); }
+    .scene-num { 
+      font-size: 0.65rem; opacity: 0.4; width: 18px; height: 18px; 
+      border-radius: 50%; border: 1px solid currentColor; 
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .scene-title { font-size: 0.82rem; flex: 1; }
+    .scene-duration { font-size: 0.65rem; opacity: 0.35; }
+    
+    /* Editable scene */
+    .edit-scene-modal {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.6); display: none;
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    .edit-scene-modal.open { display: flex; }
+    .edit-modal-content {
+      border-radius: 16px; padding: 24px; width: 500px; max-width: 90%;
+      max-height: 80vh; overflow-y: auto;
+    }
+    
+    /* Status bar */
+    .status-bar {
+      font-size: 0.72rem; opacity: 0.6; padding: 6px 16px;
+      border-top: 1px solid oklch(var(--b3));
+      display: flex; align-items: center; gap: 8px;
+    }
+    
+    @keyframes pulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+    .generating { animation: pulse 1.2s ease-in-out infinite; }
+    
+    /* Narration area */
+    .script-preview {
+      font-size: 0.8rem; line-height: 1.5;
+      max-height: 100px; overflow-y: auto;
+      padding: 8px 10px; border-radius: 6px;
+      white-space: pre-wrap;
+    }
+    
+    /* Theme selector row */
+    .theme-row { display: flex; gap: 6px; margin-bottom: 8px; }
+    .theme-swatch {
+      width: 28px; height: 28px; border-radius: 6px; cursor: pointer;
+      border: 2px solid transparent; transition: all 0.15s;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.6rem;
+    }
+    .theme-swatch.active { border-color: oklch(var(--p)); transform: scale(1.1); }
+    .theme-swatch:hover { transform: scale(1.1); }
+    
+    /* Speed control */
+    .speed-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .speed-row label { font-size: 0.75rem; opacity: 0.6; }
+    .speed-row input[type="range"] { flex: 1; }
+    .speed-val { font-size: 0.72rem; min-width: 30px; text-align: center; }
+    
+    /* Recording indicator */
+    @keyframes rec-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .rec-dot { 
+      width: 10px; height: 10px; border-radius: 50%; background: #ef4444; 
+      animation: rec-blink 1s ease-in-out infinite; display: none;
+    }
+    .rec-dot.active { display: inline-block; }
+    
+    /* Tooltip */
+    .tip { font-size: 0.68rem; opacity: 0.4; margin-top: 4px; }
+  </style>
+</head>
+<body class="bg-base-100 text-base-content">
+
+<div class="app-container">
+  <!-- LEFT PANEL -->
+  <div class="left-panel bg-base-200">
+    <section>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:1.3rem;">🎬</span>
+          <span style="font-weight:700; font-size:1rem;">Golpo Canvas</span>
+        </div>
+        <span style="font-size:0.65rem; opacity:0.4; padding:2px 8px; border:1px solid oklch(var(--b3)); border-radius:99px;">v2</span>
+      </div>
+      
+      <h3>📝 Topic & Settings</h3>
+      <input id="topic-input" type="text" class="input input-bordered input-sm w-full mb-2" placeholder="e.g. Sacred Cycles Wellness Program" />
+      <div style="display:flex; gap:6px; margin-bottom:6px;">
+        <select id="tone-select" class="select select-bordered select-sm" style="flex:1;">
+          <option value="professional">Professional</option>
+          <option value="inspirational" selected>Inspirational</option>
+          <option value="casual">Casual & Fun</option>
+          <option value="educational">Educational</option>
+          <option value="storytelling">Storytelling</option>
+        </select>
+        <select id="scene-count" class="select select-bordered select-sm" style="width:100px;">
+          <option value="3">3 scenes</option>
+          <option value="5" selected>5 scenes</option>
+          <option value="8">8 scenes</option>
+          <option value="10">10 scenes</option>
+        </select>
+      </div>
+      <select id="brand-select" class="select select-bordered select-sm w-full mb-2">
+        <option value="custom">Custom / Generic</option>
+        <option value="sacred-cycles">Sacred Cycles Renewal</option>
+        <option value="artistry-store">Artistry Store</option>
+      </select>
+      
+      <h3 style="margin-top:8px;">🎨 Canvas Theme</h3>
+      <div class="theme-row" id="theme-row"></div>
+      
+      <button id="generate-btn" class="btn btn-primary btn-sm w-full">✨ Generate Script</button>
+      <p class="tip">💡 Tip: Be specific! "3 benefits of yoga for nurses" works better than just "yoga"</p>
+    </section>
+
+    <section style="flex:1; overflow-y:auto; min-height:120px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3>🎬 Scenes</h3>
+        <span id="scene-counter" style="font-size:0.65rem; opacity:0.4;">0 scenes</span>
+      </div>
+      <div id="scene-list">
+        <p style="opacity:0.35; font-size:0.78rem; text-align:center; padding:24px 12px;">
+          Enter a topic above and hit Generate to create your whiteboard video script ✨
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <h3>🎙️ Narration</h3>
+        <button id="edit-scene-btn" class="btn btn-xs btn-ghost" style="opacity:0.5;" disabled>✏️ Edit</button>
+      </div>
+      <div id="narration-text" class="script-preview bg-base-300" style="min-height:50px;">
+        <span style="opacity:0.35;">Select a scene to see narration</span>
+      </div>
+      <div class="speed-row">
+        <label>🗣️ Speed</label>
+        <input type="range" id="speed-slider" min="0.5" max="2" step="0.1" value="0.95" class="range range-xs" />
+        <span class="speed-val" id="speed-val">0.95×</span>
+      </div>
+      <div class="speed-row" style="margin-top:4px;">
+        <label>🎵 Voice</label>
+        <select id="voice-select" class="select select-bordered select-xs" style="flex:1;"></select>
+      </div>
+    </section>
+
+    <div class="status-bar" id="status-bar">
+      <div class="rec-dot" id="rec-dot"></div>
+      <span id="status-text">Ready — enter a topic and generate</span>
+    </div>
+  </div>
+
+  <!-- CANVAS AREA -->
+  <div class="canvas-area bg-base-100">
+    <div class="canvas-wrapper">
+      <canvas id="preview-canvas" width="1280" height="720"></canvas>
+    </div>
+
+    <div style="padding: 0 16px;">
+      <div class="progress-container">
+        <div class="progress-bar" id="progress-bar"></div>
+      </div>
+    </div>
+
+    <div class="toolbar bg-base-200">
+      <button id="play-btn" class="btn btn-sm btn-primary" disabled>▶ Play All</button>
+      <button id="stop-btn" class="btn btn-sm btn-ghost" disabled>⏹ Stop</button>
+      <div style="flex:1;"></div>
+      <button id="prev-btn" class="btn btn-sm btn-ghost" disabled>◀ Prev</button>
+      <span id="scene-indicator" style="font-size:0.78rem; opacity:0.5; min-width:50px; text-align:center;">—</span>
+      <button id="next-btn" class="btn btn-sm btn-ghost" disabled>Next ▶</button>
+      <div style="flex:1;"></div>
+      <button id="record-btn" class="btn btn-sm btn-error btn-outline" disabled>⏺ Record Video</button>
+      <button id="download-btn" class="btn btn-sm btn-success" disabled style="display:none;">⬇ Download .webm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Scene Modal -->
+<div class="edit-scene-modal" id="edit-modal">
+  <div class="edit-modal-content bg-base-200">
+    <h3 style="font-size:1rem; font-weight:700; margin-bottom:12px;">✏️ Edit Scene <span id="edit-scene-num"></span></h3>
+    <label class="label" style="font-size:0.75rem;">Title</label>
+    <input id="edit-title" type="text" class="input input-bordered input-sm w-full mb-3" />
+    <label class="label" style="font-size:0.75rem;">Narration</label>
+    <textarea id="edit-narration" class="textarea textarea-bordered w-full mb-3" rows="3"></textarea>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button id="edit-cancel" class="btn btn-sm btn-ghost">Cancel</button>
+      <button id="edit-save" class="btn btn-sm btn-primary">Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── State ──────────────────────────────────────────────────────
+let scenes = [];
+let currentScene = 0;
+let isPlaying = false;
+let isRecording = false;
+let mediaRecorder = null;
+let recordedChunks = [];
+let abortController = null;
+
+const GROQ_PROXY = '/api/groq'; // Vercel serverless proxy — key stays server-side
+
+// ─── Canvas Themes ──────────────────────────────────────────────
+const THEMES = {
+  dark: {
+    name: 'Dark', emoji: '🌙',
+    bg: '#1d232a', title: '#66cc8a', subtitle: '#f5a623',
+    text: '#e0e0e0', accent: '#f87171',
+    shapes: ['#66cc8a', '#f5a623', '#60a5fa', '#f87171', '#a78bfa', '#34d399']
+  },
+  whiteboard: {
+    name: 'Whiteboard', emoji: '📋',
+    bg: '#fefefe', title: '#1a1a2e', subtitle: '#e94560',
+    text: '#333333', accent: '#0f3460',
+    shapes: ['#e94560', '#0f3460', '#16213e', '#533483', '#e94560', '#0f3460']
+  },
+  ocean: {
+    name: 'Ocean', emoji: '🌊',
+    bg: '#0a1628', title: '#00d4ff', subtitle: '#7c3aed',
+    text: '#c4d4e8', accent: '#06b6d4',
+    shapes: ['#00d4ff', '#7c3aed', '#06b6d4', '#818cf8', '#22d3ee', '#a78bfa']
+  },
+  sunset: {
+    name: 'Sunset', emoji: '🌅',
+    bg: '#1a0a2e', title: '#ff6b6b', subtitle: '#feca57',
+    text: '#ddd6fe', accent: '#ff9ff3',
+    shapes: ['#ff6b6b', '#feca57', '#ff9ff3', '#54a0ff', '#5f27cd', '#ff6348']
+  },
+  forest: {
+    name: 'Forest', emoji: '🌿',
+    bg: '#0d1b0e', title: '#86efac', subtitle: '#fbbf24',
+    text: '#d1fae5', accent: '#34d399',
+    shapes: ['#86efac', '#fbbf24', '#34d399', '#a3e635', '#4ade80', '#d9f99d']
+  }
+};
+
+let currentTheme = 'dark';
+
+// ─── DOM refs ───────────────────────────────────────────────────
+const canvas = document.getElementById('preview-canvas');
+const ctx = canvas.getContext('2d');
+const rc = rough.canvas(canvas);
+
+const topicInput = document.getElementById('topic-input');
+const toneSelect = document.getElementById('tone-select');
+const brandSelect = document.getElementById('brand-select');
+const sceneCountSel = document.getElementById('scene-count');
+const generateBtn = document.getElementById('generate-btn');
+const sceneListEl = document.getElementById('scene-list');
+const narrationText = document.getElementById('narration-text');
+const statusText = document.getElementById('status-text');
+const playBtn = document.getElementById('play-btn');
+const stopBtn = document.getElementById('stop-btn');
+const prevBtn = document.getElementById('prev-btn');
+const nextBtn = document.getElementById('next-btn');
+const sceneIndicator = document.getElementById('scene-indicator');
+const sceneCounter = document.getElementById('scene-counter');
+const recordBtn = document.getElementById('record-btn');
+const downloadBtn = document.getElementById('download-btn');
+const progressBar = document.getElementById('progress-bar');
+const recDot = document.getElementById('rec-dot');
+const speedSlider = document.getElementById('speed-slider');
+const speedVal = document.getElementById('speed-val');
+const voiceSelect = document.getElementById('voice-select');
+const editSceneBtn = document.getElementById('edit-scene-btn');
+const editModal = document.getElementById('edit-modal');
+const editTitle = document.getElementById('edit-title');
+const editNarration = document.getElementById('edit-narration');
+const editSceneNum = document.getElementById('edit-scene-num');
+const editCancel = document.getElementById('edit-cancel');
+const editSave = document.getElementById('edit-save');
+const themeRow = document.getElementById('theme-row');
+
+// ─── Theme Setup ────────────────────────────────────────────────
+function buildThemeSwatches() {
+  themeRow.innerHTML = '';
+  Object.entries(THEMES).forEach(([key, theme]) => {
+    const btn = document.createElement('div');
+    btn.className = `theme-swatch ${key === currentTheme ? 'active' : ''}`;
+    btn.style.background = theme.bg;
+    btn.style.border = key === currentTheme ? `2px solid ${theme.title}` : `2px solid ${theme.bg}`;
+    btn.innerHTML = theme.emoji;
+    btn.title = theme.name;
+    btn.addEventListener('click', () => {
+      currentTheme = key;
+      buildThemeSwatches();
+      if (scenes.length > 0) renderScene(currentScene);
+      else drawWelcome();
+    });
+    themeRow.appendChild(btn);
+  });
+}
+buildThemeSwatches();
+
+function T() { return THEMES[currentTheme]; }
+
+// ─── Voice Setup ────────────────────────────────────────────────
+function populateVoices() {
+  const voices = speechSynthesis.getVoices();
+  voiceSelect.innerHTML = '';
+  const preferred = voices.filter(v => v.lang.startsWith('en'));
+  const list = preferred.length > 0 ? preferred : voices.slice(0, 15);
+  list.forEach((v, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = `${v.name} (${v.lang})`;
+    opt.dataset.voiceName = v.name;
+    voiceSelect.appendChild(opt);
+  });
+}
+speechSynthesis.onvoiceschanged = populateVoices;
+populateVoices();
+
+speedSlider.addEventListener('input', () => {
+  speedVal.textContent = `${speedSlider.value}×`;
+});
+
+// ─── Generate Script ────────────────────────────────────────────
+generateBtn.addEventListener('click', async () => {
+  const topic = topicInput.value.trim();
+  if (!topic) { topicInput.focus(); return; }
+
+  generateBtn.disabled = true;
+  generateBtn.innerHTML = '<span class="generating">⏳ Generating...</span>';
+  statusText.textContent = 'Generating script with AI...';
+
+  try {
+    const brandContext = {
+      'sacred-cycles': 'Sacred Cycles Renewal — a clinician-designed wellness platform by a registered nurse with 18 years experience (mostly psychiatric). Features holistic rooms: ColorSoul art therapy, ComedyEngine laughter therapy, Yoga Nidra, GrantBridge grants for underserved communities, Wellness Travel therapeutic getaways.',
+      'artistry-store': 'Artistry Store — digital marketplace selling audiobooks, art, and music. Products include "Closer to Jesus", "Words of Life", "Spiritual Awakening", "The Mediterranean Diet Blueprint". Faith-based and wellness content.',
+      'custom': ''
+    }[brandSelect.value];
+
+    const numScenes = parseInt(sceneCountSel.value);
+    const tone = toneSelect.value;
+
+    const prompt = `Create a ${numScenes}-scene whiteboard explainer video script about: "${topic}"
+
+Tone: ${tone}
+${brandContext ? `Brand context: ${brandContext}` : ''}
+
+Return ONLY a JSON array with exactly ${numScenes} scene objects. Each scene has:
+- "title": short headline (max 6 words) displayed large on screen
+- "narration": what the narrator says (2-4 sentences, conversational, engaging)
+- "layout": one of "centered", "split", "grid", "diagonal", "radial" — how shapes are arranged
+- "shapes": array of 2-5 rough sketch elements to draw. Each element is an object with:
+  - "type": one of "circle", "rect", "line", "arrow", "star", "heart", "cloud", "person", "book", "wave", "checkmark", "lightbulb", "trophy", "shield", "tree", "house"
+  - "label": optional short text label near the shape (max 4 words)
+  - "size": "sm", "md", or "lg"
+- "transition": "fade" or "slide" or "draw" or "zoom"
+
+Make each scene visually distinct with different layouts. Build a compelling narrative arc.
+
+IMPORTANT: Return ONLY the JSON array, no markdown, no code fences, no explanation.`;
+
+    const payload = {
+      model: 'llama-3.3-70b-versatile',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.7,
+      max_tokens: 3000
+    };
+
+    const result = await fetch(GROQ_PROXY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!result.ok) throw new Error(`API error: ${result.status}`);
+    const response = await result.json();
+    let content = response.choices[0].message.content.trim();
+    
+    // Strip markdown code fences if present
+    if (content.startsWith('```')) {
+      content = content.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '');
+    }
+    
+    scenes = JSON.parse(content);
+    currentScene = 0;
+    renderSceneList();
+    renderScene(0, true);
+    enableControls();
+    statusText.textContent = `✅ Generated ${scenes.length} scenes — press Play All to preview`;
+
+  } catch (err) {
+    console.error('Generation failed:', err);
+    statusText.textContent = '❌ Generation failed — try a different topic or try again';
+  } finally {
+    generateBtn.disabled = false;
+    generateBtn.innerHTML = '✨ Generate Script';
+  }
+});
+
+// ─── Scene List ─────────────────────────────────────────────────
+function renderSceneList() {
+  sceneListEl.innerHTML = '';
+  scenes.forEach((scene, i) => {
+    const div = document.createElement('div');
+    div.className = `scene-item ${i === currentScene ? 'active' : ''}`;
+    div.innerHTML = `
+      <div class="scene-num">${i + 1}</div>
+      <div class="scene-title">${scene.title}</div>
+      <div class="scene-duration">${scene.transition || 'draw'}</div>
+    `;
+    div.addEventListener('click', () => {
+      if (isPlaying) return;
+      currentScene = i;
+      renderScene(i, true);
+      renderSceneList();
+    });
+    sceneListEl.appendChild(div);
+  });
+  sceneIndicator.textContent = scenes.length > 0 ? `${currentScene + 1} / ${scenes.length}` : '—';
+  sceneCounter.textContent = `${scenes.length} scene${scenes.length !== 1 ? 's' : ''}`;
+  narrationText.textContent = scenes[currentScene]?.narration || '';
+  editSceneBtn.disabled = scenes.length === 0;
+}
+
+function enableControls() {
+  playBtn.disabled = false;
+  prevBtn.disabled = false;
+  nextBtn.disabled = false;
+  recordBtn.disabled = false;
+}
+
+// ─── Canvas Drawing ─────────────────────────────────────────────
+function clearCanvas() {
+  ctx.fillStyle = T().bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+function getSizePixels(size) {
+  return { sm: 70, md: 110, lg: 150 }[size] || 110;
+}
+
+function getShapePositions(layout, count, canvasW, canvasH) {
+  const positions = [];
+  const marginTop = 130;
+  const marginBottom = 130;
+  const usableH = canvasH - marginTop - marginBottom;
+  const centerY = marginTop + usableH / 2;
+  
+  switch (layout) {
+    case 'split': {
+      // Left-right split
+      const leftX = canvasW * 0.3;
+      const rightX = canvasW * 0.7;
+      for (let i = 0; i < count; i++) {
+        const x = i < Math.ceil(count / 2) ? leftX : rightX;
+        const groupIdx = i < Math.ceil(count / 2) ? i : i - Math.ceil(count / 2);
+        const groupCount = i < Math.ceil(count / 2) ? Math.ceil(count / 2) : Math.floor(count / 2);
+        const spacing = usableH / (groupCount + 1);
+        positions.push({ x, y: marginTop + spacing * (groupIdx + 1) });
+      }
+      break;
+    }
+    case 'grid': {
+      const cols = Math.ceil(Math.sqrt(count));
+      const rows = Math.ceil(count / cols);
+      const cellW = canvasW / (cols + 1);
+      const cellH = usableH / (rows + 1);
+      for (let i = 0; i < count; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        positions.push({ 
+          x: cellW * (col + 1), 
+          y: marginTop + cellH * (row + 1) 
+        });
+      }
+      break;
+    }
+    case 'diagonal': {
+      for (let i = 0; i < count; i++) {
+        const t = count > 1 ? i / (count - 1) : 0.5;
+        positions.push({
+          x: canvasW * 0.2 + t * canvasW * 0.6,
+          y: marginTop + t * usableH * 0.7
+        });
+      }
+      break;
+    }
+    case 'radial': {
+      const cx = canvasW / 2;
+      const radius = Math.min(usableH, canvasW) * 0.25;
+      for (let i = 0; i < count; i++) {
+        const angle = (2 * Math.PI / count) * i - Math.PI / 2;
+        positions.push({
+          x: cx + radius * Math.cos(angle),
+          y: centerY + radius * Math.sin(angle)
+        });
+      }
+      break;
+    }
+    default: { // centered - horizontal row
+      const spacing = canvasW / (count + 1);
+      for (let i = 0; i < count; i++) {
+        positions.push({ x: spacing * (i + 1), y: centerY });
+      }
+    }
+  }
+  return positions;
+}
+
+function drawShape(shape, x, y, size, color) {
+  const opts = { stroke: color, strokeWidth: 2.5, roughness: 1.8, fill: color, fillStyle: 'hachure', fillWeight: 1.2 };
+  const noFill = { stroke: color, strokeWidth: 2.5, roughness: 1.8 };
+  
+  switch (shape.type) {
+    case 'circle':
+      rc.circle(x, y, size, opts);
+      break;
+    case 'rect':
+      rc.rectangle(x - size/2, y - size*0.35, size, size * 0.7, opts);
+      break;
+    case 'line':
+      rc.line(x - size/2, y, x + size/2, y, noFill);
+      break;
+    case 'arrow':
+      rc.line(x - size/2, y, x + size/2, y, noFill);
+      rc.line(x + size/2 - 18, y - 14, x + size/2, y, noFill);
+      rc.line(x + size/2 - 18, y + 14, x + size/2, y, noFill);
+      break;
+    case 'star':
+      drawStar(x, y, size/2, color);
+      break;
+    case 'heart':
+      drawHeart(x, y, size/2, color);
+      break;
+    case 'cloud':
+      rc.circle(x - size*0.2, y, size*0.4, noFill);
+      rc.circle(x + size*0.2, y, size*0.4, noFill);
+      rc.circle(x, y - size*0.12, size*0.45, noFill);
+      break;
+    case 'person':
+      rc.circle(x, y - size*0.28, size*0.25, noFill);
+      rc.line(x, y - size*0.15, x, y + size*0.15, noFill);
+      rc.line(x, y + size*0.15, x - size*0.12, y + size*0.35, noFill);
+      rc.line(x, y + size*0.15, x + size*0.12, y + size*0.35, noFill);
+      rc.line(x, y - size*0.05, x - size*0.15, y + size*0.08, noFill);
+      rc.line(x, y - size*0.05, x + size*0.15, y + size*0.08, noFill);
+      break;
+    case 'book':
+      rc.rectangle(x - size*0.35, y - size*0.25, size*0.7, size*0.5, noFill);
+      rc.line(x, y - size*0.25, x, y + size*0.25, noFill);
+      rc.line(x - size*0.25, y - size*0.12, x - size*0.05, y - size*0.12, noFill);
+      rc.line(x + size*0.05, y - size*0.12, x + size*0.25, y - size*0.12, noFill);
+      break;
+    case 'wave':
+      const pts = [];
+      for (let i = 0; i <= 24; i++) {
+        pts.push([x - size/2 + (size/24)*i, y + Math.sin(i*0.7)*size*0.18]);
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        rc.line(pts[i][0], pts[i][1], pts[i+1][0], pts[i+1][1], noFill);
+      }
+      break;
+    case 'checkmark':
+      rc.line(x - size*0.15, y + size*0.02, x - size*0.02, y + size*0.18, { ...noFill, strokeWidth: 4 });
+      rc.line(x - size*0.02, y + size*0.18, x + size*0.2, y - size*0.15, { ...noFill, strokeWidth: 4 });
+      break;
+    case 'lightbulb':
+      rc.circle(x, y - size*0.1, size*0.4, noFill);
+      rc.line(x - size*0.08, y + size*0.12, x - size*0.08, y + size*0.25, noFill);
+      rc.line(x + size*0.08, y + size*0.12, x + size*0.08, y + size*0.25, noFill);
+      rc.line(x - size*0.08, y + size*0.25, x + size*0.08, y + size*0.25, noFill);
+      // rays
+      rc.line(x, y - size*0.35, x, y - size*0.45, noFill);
+      rc.line(x - size*0.25, y - size*0.25, x - size*0.32, y - size*0.32, noFill);
+      rc.line(x + size*0.25, y - size*0.25, x + size*0.32, y - size*0.32, noFill);
+      break;
+    case 'trophy':
+      rc.rectangle(x - size*0.15, y + size*0.1, size*0.3, size*0.15, noFill);
+      rc.line(x, y + size*0.1, x, y - size*0.05, noFill);
+      rc.arc(x, y - size*0.15, size*0.45, size*0.35, 0, Math.PI, false, noFill);
+      break;
+    case 'shield':
+      rc.line(x, y - size*0.3, x - size*0.25, y - size*0.15, noFill);
+      rc.line(x - size*0.25, y - size*0.15, x - size*0.25, y + size*0.05, noFill);
+      rc.line(x - size*0.25, y + size*0.05, x, y + size*0.3, noFill);
+      rc.line(x, y + size*0.3, x + size*0.25, y + size*0.05, noFill);
+      rc.line(x + size*0.25, y + size*0.05, x + size*0.25, y - size*0.15, noFill);
+      rc.line(x + size*0.25, y - size*0.15, x, y - size*0.3, noFill);
+      break;
+    case 'tree':
+      rc.line(x, y + size*0.35, x, y + size*0.05, noFill);
+      rc.circle(x, y - size*0.1, size*0.4, opts);
+      break;
+    case 'house':
+      rc.rectangle(x - size*0.25, y - size*0.05, size*0.5, size*0.35, noFill);
+      rc.line(x - size*0.3, y - size*0.05, x, y - size*0.3, noFill);
+      rc.line(x, y - size*0.3, x + size*0.3, y - size*0.05, noFill);
+      rc.rectangle(x - size*0.06, y + size*0.1, size*0.12, size*0.2, noFill);
+      break;
+    default:
+      rc.circle(x, y, size*0.5, opts);
+  }
+
+  // Label
+  if (shape.label) {
+    ctx.font = 'bold 15px system-ui';
+    ctx.fillStyle = T().text;
+    ctx.textAlign = 'center';
+    ctx.fillText(shape.label, x, y + size/2 + 22);
+  }
+}
+
+function drawStar(cx, cy, r, color) {
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const rad = (i % 2 === 0 ? r : r * 0.4);
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    pts.push([cx + rad * Math.cos(angle), cy + rad * Math.sin(angle)]);
+  }
+  for (let i = 0; i < pts.length; i++) {
+    const next = pts[(i + 1) % pts.length];
+    rc.line(pts[i][0], pts[i][1], next[0], next[1], { stroke: color, strokeWidth: 2.5, roughness: 1.8 });
+  }
+}
+
+function drawHeart(cx, cy, r, color) {
+  const opts = { stroke: color, strokeWidth: 2.5, roughness: 1.8 };
+  rc.circle(cx - r*0.28, cy - r*0.15, r*0.45, opts);
+  rc.circle(cx + r*0.28, cy - r*0.15, r*0.45, opts);
+  rc.line(cx - r*0.52, cy, cx, cy + r*0.5, opts);
+  rc.line(cx + r*0.52, cy, cx, cy + r*0.5, opts);
+}
+
+// ─── Render a Scene ─────────────────────────────────────────────
+function renderScene(index, animated = false) {
+  const scene = scenes[index];
+  if (!scene) return;
+
+  clearCanvas();
+  currentScene = index;
+  renderSceneList();
+
+  const theme = T();
+
+  // Transition effect on canvas
+  if (animated && scene.transition === 'fade') {
+    ctx.globalAlpha = 0;
+    let fadeIn = 0;
+    const fadeInterval = setInterval(() => {
+      fadeIn += 0.05;
+      if (fadeIn >= 1) { ctx.globalAlpha = 1; clearInterval(fadeInterval); drawSceneContent(scene, theme, animated); return; }
+      ctx.globalAlpha = fadeIn;
+      clearCanvas();
+      drawSceneContent(scene, theme, false);
+    }, 30);
+    return;
+  }
+
+  drawSceneContent(scene, theme, animated);
+}
+
+function drawSceneContent(scene, theme, animated) {
+  // Draw title with underline
+  ctx.font = 'bold 46px system-ui';
+  ctx.fillStyle = theme.title;
+  ctx.textAlign = 'center';
+  ctx.fillText(scene.title, canvas.width / 2, 75);
+
+  rc.line(canvas.width/2 - 180, 95, canvas.width/2 + 180, 95, 
+    { stroke: theme.subtitle, strokeWidth: 2.5, roughness: 2.5 });
+
+  // Position and draw shapes
+  const shapes = scene.shapes || [];
+  const positions = getShapePositions(scene.layout || 'centered', shapes.length, canvas.width, canvas.height);
+
+  shapes.forEach((shape, i) => {
+    const pos = positions[i];
+    if (!pos) return;
+    const color = theme.shapes[i % theme.shapes.length];
+    const size = getSizePixels(shape.size || 'md');
+    
+    if (animated) {
+      setTimeout(() => drawShape(shape, pos.x, pos.y, size, color), 250 * (i + 1));
+    } else {
+      drawShape(shape, pos.x, pos.y, size, color);
+    }
+  });
+
+  // Narration text at bottom
+  const drawNarrationText = () => {
+    ctx.font = '19px system-ui';
+    ctx.fillStyle = theme.text;
+    ctx.textAlign = 'center';
+    const words = (scene.narration || '').split(' ');
+    let line = '';
+    let y = canvas.height - 90;
+    const maxWidth = canvas.width - 180;
+    
+    words.forEach(word => {
+      const test = line + word + ' ';
+      if (ctx.measureText(test).width > maxWidth && line) {
+        ctx.fillText(line.trim(), canvas.width / 2, y);
+        y += 26;
+        line = word + ' ';
+      } else {
+        line = test;
+      }
+    });
+    ctx.fillText(line.trim(), canvas.width / 2, y);
+  };
+
+  if (animated) {
+    setTimeout(drawNarrationText, 250 * (shapes.length + 1));
+  } else {
+    drawNarrationText();
+  }
+}
+
+// ─── TTS ────────────────────────────────────────────────────────
+function speak(text) {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) { resolve(); return; }
+    speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = parseFloat(speedSlider.value);
+    utter.pitch = 1;
+    
+    // Try to use selected voice
+    const voices = speechSynthesis.getVoices();
+    const enVoices = voices.filter(v => v.lang.startsWith('en'));
+    const list = enVoices.length > 0 ? enVoices : voices;
+    const selIdx = parseInt(voiceSelect.value) || 0;
+    if (list[selIdx]) utter.voice = list[selIdx];
+    
+    utter.onend = resolve;
+    utter.onerror = resolve;
+    speechSynthesis.speak(utter);
+  });
+}
+
+// ─── Playback ───────────────────────────────────────────────────
+async function playAll() {
+  if (isPlaying) return;
+  isPlaying = true;
+  abortController = new AbortController();
+  playBtn.disabled = true;
+  playBtn.innerHTML = '⏸ Playing...';
+  stopBtn.disabled = false;
+  statusText.textContent = '▶ Playing all scenes...';
+
+  for (let i = currentScene; i < scenes.length; i++) {
+    if (!isPlaying) break;
+    currentScene = i;
+    
+    // Update progress
+    progressBar.style.width = `${((i + 1) / scenes.length) * 100}%`;
+    
+    // Highlight playing scene
+    document.querySelectorAll('.scene-item').forEach((el, idx) => {
+      el.classList.toggle('playing', idx === i);
+    });
+    
+    renderScene(i, true);
+    
+    // Wait for shape animations
+    const animTime = 250 * ((scenes[i].shapes?.length || 0) + 1) + 400;
+    await new Promise(r => setTimeout(r, animTime));
+    
+    if (!isPlaying) break;
+    
+    // Speak narration
+    await speak(scenes[i].narration);
+    
+    // Brief pause between scenes
+    if (i < scenes.length - 1 && isPlaying) {
+      await new Promise(r => setTimeout(r, 600));
+    }
+  }
+
+  stopPlayback();
+  statusText.textContent = '✅ Playback finished';
+  progressBar.style.width = '100%';
+}
+
+function stopPlayback() {
+  isPlaying = false;
+  speechSynthesis.cancel();
+  playBtn.disabled = false;
+  playBtn.innerHTML = '▶ Play All';
+  stopBtn.disabled = true;
+  document.querySelectorAll('.scene-item.playing').forEach(el => el.classList.remove('playing'));
+}
+
+playBtn.addEventListener('click', playAll);
+stopBtn.addEventListener('click', stopPlayback);
+
+prevBtn.addEventListener('click', () => {
+  if (currentScene > 0 && !isPlaying) {
+    currentScene--;
+    renderScene(currentScene, true);
+    renderSceneList();
+  }
+});
+
+nextBtn.addEventListener('click', () => {
+  if (currentScene < scenes.length - 1 && !isPlaying) {
+    currentScene++;
+    renderScene(currentScene, true);
+    renderSceneList();
+  }
+});
+
+// ─── Recording (Canvas + Audio) ─────────────────────────────────
+recordBtn.addEventListener('click', async () => {
+  if (isRecording) {
+    mediaRecorder.stop();
+    return;
+  }
+
+  recordedChunks = [];
+  
+  // Capture canvas stream
+  const canvasStream = canvas.captureStream(30);
+  
+  // Try to capture audio via AudioContext destination
+  let combinedStream = canvasStream;
+  try {
+    const audioCtx = new AudioContext();
+    const dest = audioCtx.createMediaStreamDestination();
+    // We'll capture the canvas stream + audio together
+    const tracks = [...canvasStream.getTracks(), ...dest.stream.getTracks()];
+    combinedStream = new MediaStream(tracks);
+  } catch (e) {
+    // Fallback to canvas-only
+    console.log('Audio capture not available, recording video only');
+  }
+  
+  const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') 
+    ? 'video/webm;codecs=vp9' 
+    : 'video/webm';
+  
+  mediaRecorder = new MediaRecorder(combinedStream, { mimeType });
+  
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data.size > 0) recordedChunks.push(e.data);
+  };
+
+  mediaRecorder.onstop = () => {
+    isRecording = false;
+    recDot.classList.remove('active');
+    recordBtn.innerHTML = '⏺ Record Video';
+    recordBtn.classList.add('btn-outline');
+    
+    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const sizeMB = (blob.size / 1024 / 1024).toFixed(1);
+    
+    downloadBtn.style.display = 'inline-flex';
+    downloadBtn.disabled = false;
+    downloadBtn.onclick = () => {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `golpo-canvas-${Date.now()}.webm`;
+      a.click();
+    };
+    statusText.textContent = `✅ Recording saved (${sizeMB} MB) — click Download`;
+  };
+
+  mediaRecorder.start();
+  isRecording = true;
+  recDot.classList.add('active');
+  recordBtn.innerHTML = '⏹ Stop Recording';
+  recordBtn.classList.remove('btn-outline');
+  statusText.textContent = '⏺ Recording in progress...';
+
+  // Reset to first scene and auto-play
+  currentScene = 0;
+  await playAll();
+  
+  // Auto-stop recording after playback
+  if (isRecording && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+  }
+});
+
+// ─── Scene Editor ───────────────────────────────────────────────
+editSceneBtn.addEventListener('click', () => {
+  if (scenes.length === 0) return;
+  const scene = scenes[currentScene];
+  editSceneNum.textContent = `#${currentScene + 1}`;
+  editTitle.value = scene.title;
+  editNarration.value = scene.narration;
+  editModal.classList.add('open');
+});
+
+editCancel.addEventListener('click', () => editModal.classList.remove('open'));
+
+editSave.addEventListener('click', () => {
+  scenes[currentScene].title = editTitle.value;
+  scenes[currentScene].narration = editNarration.value;
+  editModal.classList.remove('open');
+  renderScene(currentScene);
+  renderSceneList();
+  statusText.textContent = `✅ Scene ${currentScene + 1} updated`;
+});
+
+editModal.addEventListener('click', (e) => {
+  if (e.target === editModal) editModal.classList.remove('open');
+});
+
+// ─── Initial Welcome Screen ─────────────────────────────────────
+function drawWelcome() {
+  clearCanvas();
+  const theme = T();
+  
+  // Title
+  ctx.font = 'bold 56px system-ui';
+  ctx.fillStyle = theme.title;
+  ctx.textAlign = 'center';
+  ctx.fillText('Golpo Canvas', canvas.width / 2, canvas.height / 2 - 80);
+  
+  // Decorative underline
+  rc.line(canvas.width/2 - 200, canvas.height/2 - 45, canvas.width/2 + 200, canvas.height/2 - 45, 
+    { stroke: theme.subtitle, strokeWidth: 3, roughness: 2.5 });
+  
+  // Subtitle
+  ctx.font = '24px system-ui';
+  ctx.fillStyle = theme.text;
+  ctx.fillText('AI-Powered Whiteboard Video Maker', canvas.width / 2, canvas.height / 2 - 5);
+  
+  // Instructions
+  ctx.font = '17px system-ui';
+  ctx.fillStyle = theme.subtitle;
+  ctx.fillText('Enter a topic → Generate → Play → Record → Download', canvas.width / 2, canvas.height / 2 + 40);
+  
+  ctx.font = '14px system-ui';
+  ctx.fillStyle = theme.text;
+  ctx.globalAlpha = 0.4;
+  ctx.fillText('Powered by Groq AI + Rough.js hand-drawn animations', canvas.width / 2, canvas.height / 2 + 75);
+  ctx.globalAlpha = 1;
+
+  // Decorative corner shapes
+  rc.circle(160, 160, 80, { stroke: theme.shapes[0], roughness: 2.5, strokeWidth: 2 });
+  rc.rectangle(canvas.width - 230, 120, 100, 70, { stroke: theme.shapes[1], roughness: 2.5, strokeWidth: 2 });
+  drawStar(120, canvas.height - 140, 40, theme.shapes[2]);
+  drawHeart(canvas.width - 150, canvas.height - 150, 50, theme.shapes[3]);
+  rc.circle(canvas.width - 280, 220, 45, { stroke: theme.shapes[4], roughness: 2.5, strokeWidth: 2 });
+  
+  // Draw a lightbulb
+  const lx = 250, ly = canvas.height - 180;
+  rc.circle(lx, ly - 10, 35, { stroke: theme.shapes[5], roughness: 2, strokeWidth: 2 });
+  rc.line(lx, ly - 35, lx, ly - 48, { stroke: theme.shapes[5], roughness: 2, strokeWidth: 2 });
+  rc.line(lx - 20, ly - 25, lx - 30, ly - 32, { stroke: theme.shapes[5], roughness: 2, strokeWidth: 2 });
+  rc.line(lx + 20, ly - 25, lx + 30, ly - 32, { stroke: theme.shapes[5], roughness: 2, strokeWidth: 2 });
+}
+
+drawWelcome();
+</script>
+</body>
+</html>
